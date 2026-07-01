@@ -1,0 +1,161 @@
+-- SERVICES
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+
+-- SETTINGS
+local enabled = false
+local maxRange = 2000
+local menuOpen = true
+
+-- GUI
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "TriggerBotUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = game:GetService("CoreGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 200, 0, 70)
+frame.Position = UDim2.new(0.5, -100, 0.5, -35)
+frame.BackgroundColor3 = Color3.fromRGB(20,20,20)
+frame.BorderSizePixel = 0
+frame.Parent = screenGui
+
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0,12)
+
+-- MENU TOGGLE (P KEY)
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+
+	if input.KeyCode == Enum.KeyCode.P then
+		menuOpen = not menuOpen
+		frame.Visible = menuOpen
+	end
+end)
+
+-- DRAGGING
+do
+	local dragging = false
+	local dragStart
+	local startPos
+
+	frame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true
+			dragStart = input.Position
+			startPos = frame.Position
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local delta = input.Position - dragStart
+
+			frame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+-- TOGGLE BUTTON
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(1,-10,1,-10)
+toggleBtn.Position = UDim2.new(0,5,0,5)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(150,0,0)
+toggleBtn.TextColor3 = Color3.new(1,1,1)
+toggleBtn.Text = "TriggerBot: OFF"
+toggleBtn.Parent = frame
+
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0,8)
+
+toggleBtn.MouseButton1Click:Connect(function()
+	enabled = not enabled
+
+	toggleBtn.Text = enabled and "TriggerBot: ON" or "TriggerBot: OFF"
+	toggleBtn.BackgroundColor3 = enabled
+		and Color3.fromRGB(0,150,0)
+		or Color3.fromRGB(150,0,0)
+end)
+
+-- ALLOWED GUNS
+local function isAllowedGun(tool)
+	if not tool then
+		return false
+	end
+
+	local name = tool.Name:lower()
+
+	return (name:find("double") and name:find("barrel"))
+		or name:find("revolver")
+end
+
+-- PC MOUSE RAYCAST
+local raycastParams = RaycastParams.new()
+raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+
+local function getTarget()
+	local character = LocalPlayer.Character
+	if not character then
+		return nil
+	end
+
+	raycastParams.FilterDescendantsInstances = {character}
+
+	local mouseUnitRay = Mouse.UnitRay
+
+	local result = workspace:Raycast(
+		mouseUnitRay.Origin,
+		mouseUnitRay.Direction * maxRange,
+		raycastParams
+	)
+
+	if result and result.Instance then
+		local model = result.Instance:FindFirstAncestorOfClass("Model")
+
+		if model then
+			local humanoid = model:FindFirstChildOfClass("Humanoid")
+
+			if humanoid and humanoid.Health > 0 then
+				return model
+			end
+		end
+	end
+
+	return nil
+end
+
+-- MAIN LOOP
+RunService.RenderStepped:Connect(function()
+	if not enabled then
+		return
+	end
+
+	local character = LocalPlayer.Character
+	if not character then
+		return
+	end
+
+	local tool = character:FindFirstChildOfClass("Tool")
+
+	if tool and isAllowedGun(tool) then
+		local target = getTarget()
+
+		if target then
+			tool:Activate()
+		end
+	end
+end)
